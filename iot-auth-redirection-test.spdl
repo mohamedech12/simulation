@@ -1,0 +1,72 @@
+/*
+ * Variant for redirection attack check.
+ *
+ * We intentionally reduce context binding in authenticators
+ * to test whether redirection/interleaving attacks appear.
+ */
+
+hashfunction H;
+secret kdf: Function;
+
+const tag1, tag2: Nonce;
+
+secret ID: Function;
+secret hID: Function;
+
+protocol IoTMutualAuthECCRedirectionTest(Device, Server)
+{
+  role Server
+  {
+    fresh rhoS: Nonce;
+    var rhok: Nonce;
+    var Authk: Ticket;
+    var M: Ticket;
+
+    macro IDk = ID(Device);
+    macro hIDk = hID(Device);
+    macro K = kdf(rhok, rhoS);
+    macro AuthkExpected = H(IDk, tag2, K);
+    macro MExpected = H(hIDk, K);
+    macro AuthS = H(IDk, tag1, K);
+
+    send_1(Server, Device, rhoS);
+    recv_2(Device, Server, rhok, Authk, M);
+
+    match(Authk, AuthkExpected);
+    match(M, MExpected);
+
+    send_3(Server, Device, AuthS);
+
+    claim(Server, Alive);
+    claim(Server, Weakagree);
+    claim(Server, Niagree);
+    claim(Server, Nisynch);
+    claim(Server, Secret, K);
+  }
+
+  role Device
+  {
+    fresh rhok: Nonce;
+    var rhoS: Nonce;
+    var AuthS: Ticket;
+
+    macro IDk = ID(Device);
+    macro hIDk = hID(Device);
+    macro K = kdf(rhok, rhoS);
+    macro Authk = H(IDk, tag2, K);
+    macro M = H(hIDk, K);
+    macro AuthSExpected = H(IDk, tag1, K);
+
+    recv_1(Server, Device, rhoS);
+    send_2(Device, Server, rhok, Authk, M);
+    recv_3(Server, Device, AuthS);
+
+    match(AuthS, AuthSExpected);
+
+    claim(Device, Alive);
+    claim(Device, Weakagree);
+    claim(Device, Niagree);
+    claim(Device, Nisynch);
+    claim(Device, Secret, K);
+  }
+}

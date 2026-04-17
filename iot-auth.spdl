@@ -1,0 +1,75 @@
+/*
+ * IoT mutual authentication protocol modeled in Scyther (symbolic).
+ *
+ * Abstractions:
+ * - ECC shared secret derivation is abstracted as kdf(rhok, rhoS).
+ * - XOR masking M = hID XOR K is abstracted as M = H(hID, K).
+ */
+
+hashfunction H;
+secret kdf: Function;
+
+const tag1, tag2: Nonce;
+
+secret ID: Function;
+secret hID: Function;
+
+protocol IoTMutualAuthECC(Device, Server)
+{
+  role Server
+  {
+    fresh rhoS: Nonce;
+    var rhok: Nonce;
+    var Authk: Ticket;
+    var M: Ticket;
+
+    macro IDk = ID(Device);
+    macro hIDk = hID(Device);
+    macro K = kdf(rhok, rhoS);
+    macro AuthkExpected = H(IDk, Server, Device, tag2, rhoS, rhok, K);
+    macro MExpected = H(hIDk, Server, Device, K);
+    macro AuthS = H(IDk, Server, Device, tag1, rhoS, rhok, K);
+
+    send_1(Server, Device, rhoS);
+    recv_2(Device, Server, rhok, Authk, M);
+
+    match(Authk, AuthkExpected);
+    match(M, MExpected);
+
+    send_3(Server, Device, AuthS);
+
+    claim(Server, Alive);
+    claim(Server, Weakagree);
+    claim(Server, Niagree);
+    claim(Server, Nisynch);
+    claim(Server, Secret, K);
+    claim(Server, Secret, IDk);
+  }
+
+  role Device
+  {
+    fresh rhok: Nonce;
+    var rhoS: Nonce;
+    var AuthS: Ticket;
+
+    macro IDk = ID(Device);
+    macro hIDk = hID(Device);
+    macro K = kdf(rhok, rhoS);
+    macro Authk = H(IDk, Server, Device, tag2, rhoS, rhok, K);
+    macro M = H(hIDk, Server, Device, K);
+    macro AuthSExpected = H(IDk, Server, Device, tag1, rhoS, rhok, K);
+
+    recv_1(Server, Device, rhoS);
+    send_2(Device, Server, rhok, Authk, M);
+    recv_3(Server, Device, AuthS);
+
+    match(AuthS, AuthSExpected);
+
+    claim(Device, Alive);
+    claim(Device, Weakagree);
+    claim(Device, Niagree);
+    claim(Device, Nisynch);
+    claim(Device, Secret, K);
+    claim(Device, Secret, IDk);
+  }
+}
